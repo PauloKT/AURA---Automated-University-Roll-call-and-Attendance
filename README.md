@@ -1,6 +1,6 @@
 # AURA — Controle Automatizado de Chamada Universitária
 
-Sistema acadêmico desenvolvido como TCC para gerenciar turmas e registrar presença com **QR Code rotativo, localização do navegador e validação de vínculo em turma**. Documentação revisada em **12/10/2026**.
+Sistema acadêmico desenvolvido como TCC para gerenciar turmas e registrar presença com **QR Code rotativo, localização do navegador e validação de vínculo em turma**. Documentação revisada em **05/12/2026**.
 
 O Django serve tanto as páginas quanto a API. O banco é SQLite, salvo no próprio computador. **O fluxo de execução do projeto usa sempre Django e Cloudflare Tunnel juntos**, com acesso pelo endereço HTTPS do túnel no computador e no celular.
 
@@ -22,7 +22,7 @@ Veja [Conta e foto de perfil](#conta-e-foto-de-perfil). As fotos ficam em `backe
 
 ## Pré-requisitos
 
-- **Python 3.11 a 3.14**, com `pip` e `venv` disponíveis. O ambiente usado na verificação foi Python 3.14; veja a [compatibilidade do Django 5.2](https://docs.djangoproject.com/en/5.2/faq/install/#what-python-version-can-i-use-with-django).
+- **Python 3.11 a 3.14**, com `pip` e `venv` disponíveis. A validação desta entrega usa Python 3.13; veja a [compatibilidade do Django 5.2](https://docs.djangoproject.com/en/5.2/faq/install/#what-python-version-can-i-use-with-django).
 - **Git**, se for clonar o repositório; também é possível baixar e extrair o projeto.
 - **Cloudflared**, necessário para abrir o túnel HTTPS usado no acesso ao projeto.
 - **Node.js**, opcional, para executar os testes JavaScript.
@@ -33,7 +33,14 @@ As bibliotecas Python estão em [requirements.txt](requirements.txt). O **`cloud
 
 ## Primeira execução no Windows (PowerShell)
 
-Execute os comandos a partir da **raiz do projeto**, a pasta que contém `README.md`, `requirements.txt`, `backend` e `frontend`. No VS Code, abra essa pasta e depois um terminal PowerShell.
+Para obter a versão da apresentação em um computador novo, execute no PowerShell:
+
+```powershell
+git clone --branch main https://github.com/PauloKT/AURA---Automated-University-Roll-call-and-Attendance.git TCC-AURA
+cd TCC-AURA
+```
+
+Se já baixou o projeto, abra a pasta existente. Execute os próximos comandos a partir da **raiz do projeto**, a pasta que contém `README.md`, `requirements.txt`, `backend` e `frontend`. No VS Code, abra essa pasta e depois um terminal PowerShell.
 
 ### 1. Criar o ambiente e instalar as dependências e o Cloudflare
 
@@ -145,6 +152,15 @@ python manage.py runserver 127.0.0.1:8000
 ```
 
 O `manage.py` é um arquivo Python. Executar apenas `manage.py runserver ...` no PowerShell causa o erro de comando não reconhecido. O prefixo `python` (ou o caminho completo do executável da `.venv`) faz parte do comando.
+
+Para o ensaio com túnel público, você pode manter as páginas de erro detalhadas do Django desativadas. Na raiz, use este comando no terminal do servidor. Ele serve os arquivos de `frontend/static/` mesmo com `DEBUG=False`.
+
+```powershell
+$env:DEBUG = 'False'
+.\.venv\Scripts\python.exe backend/manage.py runserver 127.0.0.1:8000 --insecure
+```
+
+A opção `--insecure` pertence ao servidor de desenvolvimento do Django e habilita a entrega dos arquivos estáticos. O endereço externo do Cloudflare continua usando HTTPS. Mantenha esse mesmo comando ao reiniciar o Django após ajustar o túnel.
 
 Deixe o servidor rodando nesse terminal. Se ele já estiver nessa porta, não inicie outra instância.
 
@@ -292,7 +308,7 @@ Na raiz do projeto:
 .\.venv\Scripts\python.exe backend/manage.py test accounts attendance courses --testrunner accounts.browser_profiles.BrowserTestRunner --noinput
 ```
 
-A suíte usa SQLite em arquivo temporário, sem preencher ou alterar o banco local. Inclui cadastro, autenticação, perfil, chamadas, frequência e o comando de demonstração. O nome `BrowserTestRunner` identifica o executor que isola o banco; esse comando não exige abrir o Chrome.
+A suíte usa SQLite em arquivo temporário, sem preencher ou alterar o banco local. O ensaio HTTP abre uma chamada, aguarda o vencimento real do QR de 30 segundos e confere o registro e o encerramento. Inclui cadastro, autenticação, perfil, chamadas, frequência e o comando de demonstração. O nome `BrowserTestRunner` identifica o executor que isola o banco; esse comando não exige abrir o Chrome.
 
 `makemigrations --check --dry-run` confere se os modelos correspondem aos arquivos de migração. `migrate --check` confere se o banco local recebeu essas migrações; se falhar, execute `prepare_local` antes de iniciar o sistema.
 
@@ -376,12 +392,7 @@ O projeto está em fase de validação final do MVP e **ainda não está homolog
 
 O sistema armazena cadastro, matrícula, presença e coordenadas recebidas. Antes de usar dados reais, definir responsáveis pelo acesso, retenção, exclusão e recuperação por backup. Professores com várias instituições ainda não escolhem o campus por aula; confira a instituição usada na chamada.
 
-Na revisão de 12/10/2026, foram reproduzidas duas falhas que ainda precisam de correção no código:
-
-- Alterar a turma de uma aula com chamadas transfere seu histórico e muda os relatórios das duas turmas. Preserve a turma das aulas que já tiveram chamada.
-- Desativar uma instituição não impede todas as novas chamadas: o vínculo antigo do professor ainda pode usá-la como referência.
-
-Esses pontos não são corrigidos pela instalação das dependências nem pela preparação do banco.
+A aula permanece na turma original após a primeira chamada, inclusive depois do encerramento. Para abrir uma chamada, os professores vinculados a instituições precisam ter pelo menos um vínculo ativo com localização confirmada.
 
 ## Autoria
 

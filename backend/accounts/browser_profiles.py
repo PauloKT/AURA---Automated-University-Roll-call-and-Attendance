@@ -1,4 +1,4 @@
-"""Verificação opcional no Chrome; comando de execução em docs/PERFIL_E_LOGIN.md.
+"""Verificação opcional no Chrome; comando de execução em README.md.
 
 Usa banco isolado de testes e diretório temporário para fotos, sem alterar dados reais.
 """

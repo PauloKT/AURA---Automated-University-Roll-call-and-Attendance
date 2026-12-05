@@ -1,5 +1,6 @@
 from math import isfinite
 
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import viewsets, permissions, status, serializers
 from rest_framework.decorators import action
@@ -128,6 +129,11 @@ class AulaViewSet(viewsets.ModelViewSet):
     queryset = Aula.objects.all()
     serializer_class = AulaSerializer
     permission_classes = [permissions.IsAuthenticated, IsProfessorOrReadOnly]
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        # No SQLite do projeto, BEGIN IMMEDIATE ordena a edição e a abertura da chamada.
+        return super().update(request, *args, **kwargs)
 
     def get_queryset(self):
         user = self.request.user

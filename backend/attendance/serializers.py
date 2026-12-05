@@ -104,11 +104,9 @@ class PresencaCreateSerializer(serializers.Serializer):
             }, code='fora_do_raio')
 
     def create(self, validated_data):
-        """Só confirma tentativas válidas, preservando presenças já confirmadas."""
         aluno = self.context['request'].user
         with chamada_atomic():
             sessao = bloquear_sessao(validated_data['sessao_id'])
-            # Revalidar após adquirir o bloqueio inclui expiração durante a espera.
             self.validate_session(sessao, validated_data, lock_enrollment=True)
             presenca, self.created = Presenca.objects.get_or_create(
                 sessao=sessao,
@@ -119,7 +117,6 @@ class PresencaCreateSerializer(serializers.Serializer):
                 },
             )
             if not self.created and not presenca.valida:
-                # Registros inválidos de versões anteriores não bloqueiam a correção.
                 presenca.latitude = validated_data['latitude']
                 presenca.longitude = validated_data['longitude']
                 presenca.registrada_em = timezone.now()

@@ -13,7 +13,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase
 
-from courses.models import Aula, Materia, Turma, TurmaAluno
+from courses.models import Aula, Instituicao, Materia, Turma, TurmaAluno
 from .models import Presenca, SessaoChamada
 from .serializers import PresencaCreateSerializer
 
@@ -228,6 +228,41 @@ class ConfirmationTests(APITestCase):
                     serializer.save()
                 self.assertFalse(Presenca.objects.exists())
                 SessaoChamada.objects.filter(pk=self.sessao.pk).update(ativa=True, professor_latitude=-20.78)
+
+    def test_move_lesson_only_before_first_session(self):
+        self.client.force_authenticate(self.professor)
+        other = Turma.objects.create(nome='Outra', materia=self.turma.materia, semestre='2', ano=2026)
+        path = f'/api/aulas/{self.aula.pk}/'
+        for active in (True, False):
+            with self.subTest(active=active):
+                self.sessao.ativa = active
+                self.sessao.save(update_fields=['ativa'])
+                self.assertEqual(self.client.patch(path, {'turma': other.pk}).status_code, 400)
+                self.aula.refresh_from_db()
+                self.assertEqual(self.aula.turma_id, self.turma.pk)
+                self.assertEqual(self.client.patch(path, {'titulo': 'Revisão'}).status_code, 200)
+        new = Aula.objects.create(turma=self.turma, titulo='Nova', data='2026-12-05',
+                                  horario_inicio='09:00', horario_fim='10:00')
+        self.assertEqual(self.client.patch(f'/api/aulas/{new.pk}/', {'turma': other.pk}).status_code, 200)
+
+    def test_inactive_institution_blocks_new_session_even_with_legacy_coordinates(self):
+        self.client.force_authenticate(self.professor)
+        self.sessao.ativa = False
+        self.sessao.save(update_fields=['ativa'])
+        campus = Instituicao.objects.create(nome='Campus de teste', latitude=-20, longitude=-51, ativa=False)
+        self.professor.latitude, self.professor.longitude = -20, -51
+        self.professor.instituicao = campus
+        self.professor.save()
+        path = '/api/sessoes/'
+        self.assertEqual(self.client.post(path, {'aula': self.aula.pk}).status_code, 400)
+        self.professor.instituicao = None
+        self.professor.save()
+        self.professor.instituicoes.add(campus)
+        self.assertEqual(self.client.post(path, {'aula': self.aula.pk}).status_code, 400)
+        self.assertFalse(self.aula.sessoes.filter(ativa=True).exists())
+        campus.ativa = True
+        campus.save(update_fields=['ativa'])
+        self.assertEqual(self.client.post(path, {'aula': self.aula.pk}).status_code, 201)
 
     def test_professor_cannot_register_student_attendance(self):
         self.client.force_authenticate(self.professor)

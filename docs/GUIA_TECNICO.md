@@ -1,6 +1,6 @@
 ﻿# Guia técnico do AURA
 
-Referência técnica do projeto. Código e documentação conferidos em **12/10/2026**. Este guia descreve os conceitos e as regras implementadas; a instalação e as limitações conhecidas estão no [README](../README.md).
+Referência técnica do projeto. Código e documentação conferidos em **05/12/2026**. Este guia descreve os conceitos e as regras implementadas; a instalação e as limitações conhecidas estão no [README](../README.md).
 
 ## 1. Arquitetura
 
@@ -55,7 +55,7 @@ A instituição nova fica ativa no catálogo, mas com localização pendente (la
 
 O administrador pode acessar `/admin/courses/instituicao/`, conferir endereço, preencher latitude/longitude e raio e salvar. O formulário administrativo valida limites e o preenchimento das duas coordenadas juntas; registra data e fonte da confirmação. A ação administrativa da API continua disponível. Não há migration nova para esse fluxo.
 
-O professor pode vincular múltiplas instituições. Ao abrir uma sessão, o backend usa a primeira instituição ativa da relação; se nenhuma for encontrada, usa o vínculo singular legado e, por último, as coordenadas legadas do professor. A interface ainda não escolhe campus por aula. O fallback singular não revalida o campo `ativa`.
+Ao abrir a chamada, o sistema verifica primeiro as instituições ativas do vínculo múltiplo e usa a primeira. Em seguida, considera a instituição do vínculo antigo se estiver ativa. Quando todos os vínculos estão inativos, a abertura é bloqueada. As coordenadas pessoais antigas só são usadas para professores sem nenhum vínculo institucional. A seleção de campus por aula permanece automática.
 
 Se a instituição escolhida não possui coordenadas, a abertura é rejeitada; o sistema não procura outra instituição com localização disponível.
 
@@ -89,7 +89,7 @@ Token inválido, comprovante expirado, coordenadas inválidas, falta de matrícu
 - PATCH/PUT de sessão recarrega seu estado sob bloqueio para não restaurar acidentalmente um estado antigo. Exclusão da sessão usa o mesmo bloqueio.
 - Envios repetidos preservam a primeira presença válida por aluno/sessão. Falhas não consomem a tentativa; matrícula, sessão, token/comprovante e GPS são revalidados antes da gravação. Encerrar uma chamada já fechada continua retornando HTTP 400, sem mudar a data de encerramento.
 
-No painel, respostas de seleções antigas são descartadas. Início, encerramento e renovação têm proteção contra envios sobrepostos; os resultados informam o estado da sessão para reconhecer encerramentos em outra aba. Essa coordenação não se estende a qualquer edição administrativa: trocar a turma de uma aula durante a chamada ainda exige revisão específica do CRUD.
+No painel, respostas de seleções antigas são descartadas. Início, encerramento e renovação têm proteção contra envios sobrepostos; os resultados informam o estado da sessão para reconhecer encerramentos em outra aba. A API ordena a edição da aula e a abertura da chamada em transações. A turma pode mudar até a primeira chamada. Depois disso, todos os registros de frequência permanecem vinculados à turma original.
 
 O SQLite usa `transaction_mode=IMMEDIATE` e espera de até 20 segundos para reservar a escrita. Isso serializa transações de escrita do banco local e não transforma SQLite em um banco de alta concorrência. Saturação de bloqueio nas operações protegidas retorna HTTP 503 com orientação para tentar novamente; outros erros de banco não são ocultados. Não há repetição automática do envio.
 

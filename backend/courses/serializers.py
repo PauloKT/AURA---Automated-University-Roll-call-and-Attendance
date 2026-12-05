@@ -73,6 +73,8 @@ class AulaSerializer(serializers.ModelSerializer):
     def validate_turma(self, turma):
         if turma.materia.professor_id != self.context['request'].user.id:
             raise serializers.ValidationError('Selecione uma turma sua.')
+        if self.instance and self.instance.turma_id != turma.pk and self.instance.sessoes.exists():
+            raise serializers.ValidationError('A aula já tem histórico de chamada e deve permanecer na turma original.')
         return turma
 
     def validate(self, attrs):

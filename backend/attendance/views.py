@@ -85,18 +85,18 @@ class SessaoChamadaViewSet(viewsets.ModelViewSet):
             'radius_meters': sessao.professor_radius_meters,
         }, headers={'Cache-Control': 'no-store'})
 
+    @chamada_atomic()
     def perform_create(self, serializer):
-        aula_id = self.request.data.get('aula')
-        if not aula_id:
-            raise ValidationError({'aula': 'Campo "aula" é obrigatório.'})
         aula = get_object_or_404(
-            Aula.objects.select_related('turma', 'turma__materia'),
-            id=aula_id,
+            Aula.objects.select_for_update(),
+            pk=serializer.validated_data['aula'].pk,
             turma__materia__professor=self.request.user,
         )
 
         professor = self.request.user
         instituicao = professor.instituicoes.filter(ativa=True).first() or professor.instituicao
+        if (instituicao and not instituicao.ativa) or (instituicao is None and professor.instituicoes.exists()):
+            raise ValidationError({'detail': 'É necessário um vínculo com uma instituição ativa para iniciar a chamada.'})
         if instituicao:
             lat = instituicao.latitude
             lng = instituicao.longitude
@@ -117,20 +117,18 @@ class SessaoChamadaViewSet(viewsets.ModelViewSet):
         except ValueError as exc:
             raise ValidationError({'detail': str(exc)}) from exc
 
-        with chamada_atomic():
-            Aula.objects.select_for_update().get(pk=aula.pk)
-            existente = SessaoChamada.objects.select_for_update().filter(aula=aula, ativa=True).first()
-            if existente:
-                if not existente.is_token_valid():
-                    existente.refresh_token()
-                serializer.instance = existente
-            else:
-                serializer.save(
-                    aula=aula,
-                    professor_latitude=lat,
-                    professor_longitude=lng,
-                    professor_radius_meters=radius,
-                )
+        existente = SessaoChamada.objects.select_for_update().filter(aula=aula, ativa=True).first()
+        if existente:
+            if not existente.is_token_valid():
+                existente.refresh_token()
+            serializer.instance = existente
+        else:
+            serializer.save(
+                aula=aula,
+                professor_latitude=lat,
+                professor_longitude=lng,
+                professor_radius_meters=radius,
+            )
 
     @action(detail=True, methods=['get'], url_path='token')
     def token(self, request, pk=None):
@@ -142,7 +140,6 @@ class SessaoChamadaViewSet(viewsets.ModelViewSet):
             if not sessao.is_token_valid():
                 sessao.refresh_token()
             data = SessaoTokenSerializer(sessao).data
-        # Renderiza fora da transação para não prolongar o bloqueio de escrita.
         data['qr_image'] = session_qr_image(request, sessao)
         data['servidor_agora'] = timezone.now()
         return Response(data, headers={'Cache-Control': 'no-store'})

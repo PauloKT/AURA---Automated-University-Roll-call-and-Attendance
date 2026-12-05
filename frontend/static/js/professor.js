@@ -67,7 +67,6 @@ document.addEventListener('DOMContentLoaded', function() {
     el('qr-code-img').src = data.qr_image;
     el('qr-code-container').style.display = 'block';
     clearInterval(countdown);
-    // Usa o relógio do servidor e desconta a requisição inteira por segurança.
     const remaining = Math.max(0, new Date(data.token_expira_em) - new Date(data.servidor_agora) - elapsed);
     const expires = performance.now() + remaining;
     const tick = () => {

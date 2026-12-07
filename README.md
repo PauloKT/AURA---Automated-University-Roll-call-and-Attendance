@@ -89,7 +89,7 @@ Na primeira instalação, gere uma chave:
 .\.venv\Scripts\python.exe -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
 ```
 
-Abra `.env` no editor e substitua o valor de `SECRET_KEY` pela chave gerada, entre aspas simples. Use esta configuração inicial; o nome do servidor e a origem HTTPS serão preenchidos assim que o túnel mostrar o endereço:
+Abra `.env` no editor e substitua o valor de `SECRET_KEY` pela chave gerada, entre aspas simples. Use esta configuração inicial. Nas próximas execuções, o PowerShell define o nome do servidor e a origem HTTPS a partir da URL que você colar no terminal.
 
 ```dotenv
 SECRET_KEY='cole-a-chave-gerada-aqui'
@@ -133,92 +133,43 @@ Siga a seção abaixo para iniciar os dois processos e configurar a URL do túne
 
 ## Rodar o projeto com Django e Cloudflare
 
-Mantenha **dois terminais abertos**: um com o Django e outro com o Cloudflare. O Django escuta em `127.0.0.1:8000`; o Cloudflare encaminha o acesso HTTPS para esse endereço. No navegador, use sempre a URL HTTPS do túnel.
+No VS Code, abra a pasta `TCC-AURA` e selecione **Terminal → Novo Terminal**. Use PowerShell. Estes passos iniciam o projeto na porta `8000` com as contas e turmas do banco local (`backend/db.sqlite3`). Depois da primeira instalação, basta colar a URL do túnel no terminal a cada execução.
 
-### 1. Terminal 1 — iniciar o Django
-
-Escolha **um** dos comandos, conforme a pasta atual do terminal. Copie a linha completa, incluindo o Python antes de `manage.py`.
-
-**Se está em `D:\TCC-AURA\backend` com a `.venv` ativada**, como no prompt `(.venv) PS D:\TCC-AURA\backend>`:
+### Terminal 1 — abrir o túnel
 
 ```powershell
-python manage.py runserver 127.0.0.1:8000
+cloudflared tunnel --url http://127.0.0.1:8000
 ```
 
-**Se está na raiz `D:\TCC-AURA`**, use o Python da `.venv` diretamente, sem precisar ativá-la:
+Se o PowerShell não encontrar `cloudflared`, use o caminho da instalação no Windows:
 
 ```powershell
-.\.venv\Scripts\python.exe backend/manage.py runserver 127.0.0.1:8000
+& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --url http://127.0.0.1:8000
 ```
 
-O `manage.py` é um arquivo Python. Executar apenas `manage.py runserver ...` no PowerShell causa o erro de comando não reconhecido. O prefixo `python` (ou o caminho completo do executável da `.venv`) faz parte do comando.
+Copie a URL completa que termina em `.trycloudflare.com` e mantenha essa aba aberta.
 
-Para o ensaio com túnel público, você pode manter as páginas de erro detalhadas do Django desativadas. Na raiz, use este comando no terminal do servidor. Ele serve os arquivos de `frontend/static/` mesmo com `DEBUG=False`.
+### Terminal 2 — iniciar o Django
+
+Clique em **+** no painel do terminal para abrir outro PowerShell na raiz do projeto, onde estão `backend` e `.venv`. Cole o bloco inteiro. Quando aparecer a pergunta, cole a URL HTTPS do terminal 1 e pressione **Enter**.
 
 ```powershell
-$env:DEBUG = 'False'
+$url = [uri](Read-Host "Cole a URL HTTPS do Cloudflare")
+$env:ALLOWED_HOSTS = "127.0.0.1,localhost,$($url.Host)"
+$env:CSRF_TRUSTED_ORIGINS = $url.GetLeftPart([System.UriPartial]::Authority)
+$env:SESSION_COOKIE_SECURE = "True"
+$env:CSRF_COOKIE_SECURE = "True"
+$env:DEBUG = "False"
 .\.venv\Scripts\python.exe backend/manage.py runserver 127.0.0.1:8000 --insecure
 ```
 
-A opção `--insecure` pertence ao servidor de desenvolvimento do Django e habilita a entrega dos arquivos estáticos. O endereço externo do Cloudflare continua usando HTTPS. Mantenha esse mesmo comando ao reiniciar o Django após ajustar o túnel.
+Essas configurações valem para a sessão do PowerShell. O Django lê a chave do `.env` preparado na instalação. A opção `--insecure` permite ao servidor de desenvolvimento entregar CSS, JavaScript e imagens com `DEBUG=False`. O acesso externo continua em HTTPS.
 
-Deixe o servidor rodando nesse terminal. Se ele já estiver nessa porta, não inicie outra instância.
+### Acessar e encerrar
 
-### 2. Terminal 2 — iniciar o Cloudflare
+Abra **a mesma URL HTTPS no computador do professor e no celular do aluno**. Entre como professor por ela antes de gerar o QR, para que o celular abra a chamada pelo túnel. O caminho `/` abre o login, `/register.html` abre o cadastro, `/admin/` abre a administração e `/api/schema/swagger-ui/` abre a documentação da API.
 
-Em outro PowerShell, em qualquer pasta:
-
-```powershell
-cloudflared tunnel --url http://127.0.0.1:8000
-```
-
-O terminal mostrará uma URL como `https://nome-gerado.trycloudflare.com`. Copie a URL real e mantenha esse terminal aberto. Esse [Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) dispensa conta e domínio próprio; o endereço é temporário e muda ao criar outro túnel.
-
-### 3. Configurar a URL do túnel no `.env`
-
-No `.env`, ajuste as linhas abaixo usando o endereço que apareceu no terminal:
-
-```dotenv
-ALLOWED_HOSTS=127.0.0.1,localhost,nome-gerado.trycloudflare.com
-CSRF_TRUSTED_ORIGINS=https://nome-gerado.trycloudflare.com
-SESSION_COOKIE_SECURE=True
-CSRF_COOKIE_SECURE=True
-```
-
-Em `ALLOWED_HOSTS`, use apenas o nome do servidor, sem `https://` e sem barra. Em `CSRF_TRUSTED_ORIGINS`, use a origem completa com `https://`, sem barra final. A interface e a API usam a mesma origem; mantenha `CORS_ALLOWED_ORIGINS` como está para esse fluxo.
-
-No **terminal 1**, pressione `Ctrl+C` e execute novamente o comando do Django. Mantenha o **terminal 2** rodando para preservar o endereço do túnel.
-
-### 4. Acessar pelo endereço HTTPS
-
-**Professor e aluno devem acessar a URL HTTPS do túnel.** O professor precisa gerar o QR a partir desse endereço; se abrir o painel em `localhost` ou `127.0.0.1`, o link do QR apontará para o próprio celular.
-
-Faça login pelo endereço HTTPS e permita o acesso à localização no celular. Os dois aparelhos precisam de internet, mas podem estar em redes diferentes.
-
-No endereço HTTPS gerado, use estes caminhos:
-
-- `/` — login.
-- `/register.html` — cadastro de professor ou aluno.
-- `/admin/` — administração.
-- `/api/schema/swagger-ui/` — documentação interativa da API.
-
-Por exemplo, para administrar as instituições, acrescente `/admin/` à URL real do túnel.
-
-### 5. Encerrar e iniciar novamente
-
-Para encerrar tudo, pressione `Ctrl+C` nos dois terminais.
-
-Para **trocar apenas o túnel**, pressione `Ctrl+C` no terminal do Cloudflare e execute novamente:
-
-```powershell
-cloudflared tunnel --url http://127.0.0.1:8000
-```
-
-Copie a nova URL, substitua o nome antigo do servidor em `ALLOWED_HOSTS` e a origem antiga em `CSRF_TRUSTED_ORIGINS`, salve o `.env` e reinicie somente o Django. Deixe o novo túnel rodando. Abra o novo endereço e faça login novamente nos aparelhos; o QR deve ser gerado pelo endereço novo.
-
-Na próxima execução completa, repita os passos 1 a 4.
-
-O túnel torna o servidor de desenvolvimento acessível pela internet enquanto está ligado. Esse fluxo é destinado a testes e demonstrações.
+Para encerrar o acesso público, pressione **Ctrl+C** no terminal 1. Para parar o Django, pressione **Ctrl+C** no terminal 2. Na próxima execução, repita os dois passos com a nova URL.
 
 ## Depois de atualizar os arquivos do projeto
 
@@ -290,7 +241,7 @@ As fotos são privadas e ficam em `backend/media/`. Inclua essa pasta nas cópia
 - **`no such table` ou migrações pendentes:** pare o servidor e execute `.\.venv\Scripts\python.exe backend/manage.py prepare_local`.
 - **`cloudflared` não reconhecido:** instale o executável e reabra o terminal. Se foi instalado em `C:\Program Files (x86)\cloudflared`, use `& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --url http://127.0.0.1:8000`.
 - **`DisallowedHost` no túnel:** confira o nome atual do servidor em `ALLOWED_HOSTS` e reinicie o Django.
-- **Página sem estilos:** confirme `DEBUG=True` para o servidor de desenvolvimento, confira se o terminal está sobrescrevendo essa variável e reinicie o Django.
+- **Página sem estilos:** confira se o comando do terminal 2 termina em `--insecure` e reinicie o Django com esse comando.
 - **Erro CSRF/403 ao entrar ou enviar formulário:** confira a URL HTTPS em `CSRF_TRUSTED_ORIGINS`, reinicie o Django e recarregue a página pelo endereço do túnel.
 - **Login não permanece ao acessar `127.0.0.1` ou `localhost`:** abra o endereço HTTPS do Cloudflare. O projeto usa cookies seguros e o fluxo de acesso deve passar pelo túnel.
 - **Celular não abre o link ou não solicita GPS:** use a URL HTTPS do túnel nos dois aparelhos, mantenha os dois processos abertos e confira as permissões de localização do navegador e do aparelho.
